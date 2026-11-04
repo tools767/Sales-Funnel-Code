@@ -1,0 +1,79 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Default deny all access
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'tools@hendoh.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll(['fullName', 'email', 'phone', 'createdAt']) &&
+        data.keys().hasOnly(['fullName', 'email', 'phone', 'createdAt', 'source']) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 150 &&
+        data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 30 &&
+        data.createdAt is string && data.createdAt.size() <= 50 &&
+        (!('source' in data) || (data.source is string && data.source.size() <= 50));
+    }
+
+    function isValidFunnelConfig(data) {
+      return data.keys().hasAll(['promoHeadline', 'promoSubheading', 'suppliersLandingPageUrl', 'pdfTitle', 'pdfFileName']) &&
+        data.promoHeadline is string && data.promoHeadline.size() <= 200 &&
+        data.promoSubheading is string && data.promoSubheading.size() <= 400 &&
+        data.suppliersLandingPageUrl is string && data.suppliersLandingPageUrl.size() <= 500 &&
+        data.pdfTitle is string && data.pdfTitle.size() <= 200 &&
+        data.pdfFileName is string && data.pdfFileName.size() <= 150 &&
+        (!('promoCopy' in data) || (data.promoCopy is string && data.promoCopy.size() <= 3000)) &&
+        (!('pdfFileSize' in data) || (data.pdfFileSize is string && data.pdfFileSize.size() <= 50)) &&
+        (!('pdfDownloadUrl' in data) || (data.pdfDownloadUrl is string && data.pdfDownloadUrl.size() <= 1000000)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50));
+    }
+
+    // Lead collection: Visitors submit leads from the landing page.
+    // Public can CREATE valid leads. Only authenticated admins can READ, LIST, UPDATE or DELETE.
+    match /leads/{leadId} {
+      allow create: if isValidId(leadId) && isValidLead(incoming());
+      allow get, list, update, delete: if isAdmin();
+    }
+
+    // Settings collection: Configuration for thank you page and download assets
+    // Public can GET the active config document to display promotions and download links.
+    // Only admins can modify settings.
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(settingId) && isValidFunnelConfig(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // Admins collection: Protected admin metadata
+    match /admins/{adminId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

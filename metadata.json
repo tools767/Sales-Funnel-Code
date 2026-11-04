@@ -1,0 +1,6 @@
+{
+  "name": "SinoDirect - China Importation & Sourcing Funnel",
+  "description": "High-converting lead generation and sales funnel for Chinese importation, direct manufacturer sourcing, and supplier connections.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
